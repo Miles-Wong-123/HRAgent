@@ -458,7 +458,19 @@ CREATE TABLE public.resume_reviews (
     match_error TEXT,
     requirement_results JSONB,  -- 历史逐项匹配报告
     six_dimension_report JSONB, -- 当前六维度审查报告
+    review_decision VARCHAR(16), -- interview 进入面试、hold 暂缓、reject 不推进
+    review_note TEXT,
+    reviewed_by UUID,
+    reviewed_at TIMESTAMPTZ,
 
+    CONSTRAINT review_decision_check CHECK (
+        (review_decision IS NULL AND review_note IS NULL AND reviewed_by IS NULL AND reviewed_at IS NULL)
+        OR (review_decision IS NOT NULL AND review_decision IN ('interview', 'hold', 'reject')
+            AND status = 'completed' AND six_dimension_report IS NOT NULL
+            AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
+    ),
+    CONSTRAINT review_reviewer_fk FOREIGN KEY (tenant_id, reviewed_by)
+        REFERENCES public.users (tenant_id, id),
     CONSTRAINT review_match_error_check CHECK ((status = 'failed') = (match_error IS NOT NULL)),
     CONSTRAINT review_six_dimension_result_check CHECK (
         (six_dimension_report IS NULL OR

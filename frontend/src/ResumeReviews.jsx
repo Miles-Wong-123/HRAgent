@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import ResumeReviewDetail from './ResumeReviewDetail.jsx';
+import { DECISION_LABELS } from './ReviewDecisionForm.jsx';
 
 const PAGE_SIZE = 10;
 const STATUS = { pending: '待评审', processing: '评审中', completed: '已完成', failed: '失败' };
@@ -63,7 +64,11 @@ export default function ResumeReviews({ position, call, onBack, onOpenJD }) {
   }
 
   if (selectedTask) {
-    return <ResumeReviewDetail key={selectedTask.id} task={selectedTask} position={position} call={call} onBack={() => setSelectedTask(null)} />;
+    return <ResumeReviewDetail key={selectedTask.id} task={selectedTask} position={position} call={call}
+      onBack={() => setSelectedTask(null)} onDecisionSaved={updated => {
+        setSelectedTask(current => current?.id === updated.id ? updated : current);
+        setRefresh(value => value + 1);
+      }} />;
   }
 
   return <div className="jd-page">
@@ -84,10 +89,11 @@ export default function ResumeReviews({ position, call, onBack, onOpenJD }) {
         : loading ? <p className="empty-state" role="status">正在加载任务…</p>
         : rows.length === 0 ? <p className="empty-state">暂无简历审查任务。</p>
         : <div className="table-wrap"><table><thead><tr>
-          <th>简历文件</th><th>审查依据</th><th>审查任务</th><th>任务编号</th><th>提交时间</th><th>操作</th>
+          <th>简历文件</th><th>审查依据</th><th>审查任务</th><th>HR 复核</th><th>任务编号</th><th>提交时间</th><th>操作</th>
         </tr></thead><tbody>{rows.slice(0, PAGE_SIZE).map(task => <tr key={task.id}>
           <td><strong className="position-title">{task.original_filename}</strong><small>{task.page_count} 页</small></td>
           <td>JD v{task.jd_version}</td><td><span className="jd-badge">{STATUS[task.status]}</span></td>
+          <td>{DECISION_LABELS[task.review_decision] ?? (task.status === 'completed' ? '未复核' : '—')}</td>
           <td><code>{task.id}</code></td><td>{new Date(task.created_at).toLocaleString('zh-CN')}</td>
           <td><button className="text-button" onClick={() => setSelectedTask(task)}>查看任务</button></td>
         </tr>)}</tbody></table></div>}

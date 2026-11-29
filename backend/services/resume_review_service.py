@@ -16,7 +16,7 @@ from backend.services.upload_storage import store_upload
 _REVIEW_SELECT = """
     SELECT r.id, r.resume_id, r.position_id, r.jd_id, j.version AS jd_version,
            r.status, r.requested_by, r.created_at, s.original_filename, s.page_count,
-           s.file_size_bytes
+           s.file_size_bytes, r.review_decision, r.review_note, r.reviewed_by, r.reviewed_at
     FROM public.resume_reviews r
     JOIN public.resumes s ON s.tenant_id=r.tenant_id AND s.id=r.resume_id
     JOIN public.job_descriptions j ON j.tenant_id=r.tenant_id AND j.id=r.jd_id
@@ -58,6 +58,31 @@ async def list_reviews(db: AsyncSession, tenant: str, position_id: UUID, limit: 
         ORDER BY r.created_at DESC, r.id DESC LIMIT :limit OFFSET :offset
     """), {"tenant": tenant, "position": position_id, "limit": limit, "offset": offset})
     return [dict(row) for row in result.mappings()]
+
+
+async def save_review_decision(db: AsyncSession, user: CurrentUser, review_id: UUID,
+                               decision: str, note: str | None) -> dict:
+    params = {"tenant": user["tenant_id"], "id": review_id, "reviewer": UUID(user["user_id"]),
+              "decision": decision, "note": note}
+    result = await db.execute(text("""
+        SELECT status, six_dimension_report IS NOT NULL AS has_report,
+               review_decision, review_note, reviewed_by
+        FROM public.resume_reviews WHERE tenant_id=:tenant AND id=:id FOR UPDATE
+    """), params)
+    row = result.mappings().one_or_none()
+    if row is None:
+        raise HTTPException(404, "审查任务不存在")
+    if row["status"] != "completed" or not row["has_report"]:
+        raise HTTPException(409, "请先完成六维度评审，再提交人工复核决定")
+
+    # 同一人重发相同决定时保留首次保存的时间。
+    if (row["review_decision"], row["review_note"], row["reviewed_by"]) != (decision, note, params["reviewer"]):
+        await db.execute(text("""
+            UPDATE public.resume_reviews SET review_decision=:decision, review_note=:note,
+                reviewed_by=:reviewer, reviewed_at=clock_timestamp()
+            WHERE tenant_id=:tenant AND id=:id
+        """), params)
+    return await get_review(db, user["tenant_id"], review_id)
 
 
 async def create_review(db: AsyncSession, user: CurrentUser, position_id: UUID,

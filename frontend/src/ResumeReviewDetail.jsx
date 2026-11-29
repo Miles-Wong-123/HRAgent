@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import ReviewDecisionForm from './ReviewDecisionForm.jsx';
 import './resume-review.css';
 
 const MATCH_LABEL = { met: '满足', unknown: '待核实', unmet: '不满足' };
@@ -128,7 +129,7 @@ function SixDimensionReport({ report }) {
   </section>;
 }
 
-export default function ResumeReviewDetail({ task, position, call, onBack }) {
+export default function ResumeReviewDetail({ task, position, call, onBack, onDecisionSaved }) {
   const stage = useReviewStage(call, '/resume-reviews/' + task.id + '/match', 'status');
   const report = stage.data?.six_dimension_report;
   const history = stage.data?.requirement_results;
@@ -155,5 +156,7 @@ export default function ResumeReviewDetail({ task, position, call, onBack }) {
     </section>
     {report && <SixDimensionReport report={report} />}
     {history?.length > 0 && <MatchReport results={history} />}
+    {stage.status === 'completed' && report &&
+      <ReviewDecisionForm task={task} call={call} onSaved={onDecisionSaved} />}
   </div>;
 }
